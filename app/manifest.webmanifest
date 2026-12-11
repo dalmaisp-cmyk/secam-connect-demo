@@ -6,7 +6,7 @@
   "scope": "/secam-connect-demo/app/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F5F3F0",
+  "background_color": "#FFFFFF",
   "theme_color": "#EE7203",
   "icons": [
     {
