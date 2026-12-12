@@ -18,7 +18,11 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || BASE + '/';
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((fenetres) => {
-    for (const f of fenetres) if (f.url.startsWith(self.registration.scope)) return f.focus();
+    // Application déjà ouverte : on lui demande d'afficher la bonne page, puis on la met au premier plan
+    for (const f of fenetres) if (f.url.startsWith(self.registration.scope)) {
+      f.postMessage({ type: 'secam-ouvrir', chemin: url.slice(BASE.length) || '/' });
+      return f.focus();
+    }
     return self.clients.openWindow(url);
   }));
 });
