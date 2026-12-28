@@ -13,6 +13,7 @@
   html, body { margin: 0; padding: 0; background: transparent; -webkit-tap-highlight-color: transparent; }
   body.tout { background: #2B2F39; }
   canvas { display: block; width: 100%; background: #fff; }
+  body:not(.tout) #zone canvas { border-radius: 16px; }
   body.tout canvas { margin: 8px auto; width: calc(100% - 16px); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
   #msg { font: 14px sans-serif; color: #888; padding: 16px; }
 </style>
@@ -66,7 +67,7 @@
     n = Math.max(1, Math.min(doc.numPages, n)); numero = n;
     dessinerPage(n).then(function (toile) {
       if (numero !== n) return;
-      if (mode === 'apercu') toile = rogner(toile);
+      toile = rogner(toile);  // comme une photo : sans marges blanches
       zone.innerHTML = ''; zone.appendChild(toile);
       requestAnimationFrame(function () { envoyer({ type: 'taille', hauteur: zone.getBoundingClientRect().height, pages: doc.numPages, page: n }); });
     });
