@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=4">
+<title>Document</title>
+<!--
+  Lecteur PDF de l'appli Android / iPhone (affiché dans l'actualité).
+  Le document est lu par pdf.js (lecteur PDF de Firefox), servi avec l'appli : rien n'est envoyé à un autre service.
+  Adresse : lecteur-pdf.html#u=<adresse du PDF>&m=<page|apercu|tout>&p=<numéro de page>
+-->
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; -webkit-tap-highlight-color: transparent; }
+  body.tout { background: #2B2F39; }
+  canvas { display: block; width: 100%; background: #fff; }
+  body.tout canvas { margin: 8px auto; width: calc(100% - 16px); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  #msg { font: 14px sans-serif; color: #888; padding: 16px; }
+</style>
+</head>
+<body>
+<div id="zone"></div>
+<script src="pdf.min.js"></script>
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
+  var params = new URLSearchParams(location.hash.slice(1));
+  var mode = params.get('m') || 'page';
+  var zone = document.getElementById('zone');
+  var doc = null, numero = 0;
+  if (mode === 'tout') document.body.className = 'tout';
+
+  function envoyer(o) { if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(o)); }
+
+  // Retire les marges blanches autour du contenu (aperçu de la carte d'actualité)
+  function rogner(toile) {
+    var ctx = toile.getContext('2d'), l = toile.width, h = toile.height, d;
+    try { d = ctx.getImageData(0, 0, l, h).data; } catch (e) { return toile; }
+    var pas = Math.max(1, Math.floor(l / 400)), x0 = l, y0 = h, x1 = -1, y1 = -1;
+    for (var y = 0; y < h; y += pas) for (var x = 0; x < l; x += pas) {
+      var i = (y * l + x) * 4;
+      if (d[i] < 240 || d[i + 1] < 240 || d[i + 2] < 240) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 < 0) return toile;
+    var m = Math.round(l * 0.03);
+    x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(l, x1 + pas + m); y1 = Math.min(h, y1 + pas + m);
+    var cl = x1 - x0, ch = y1 - y0;
+    if (cl >= l * 0.97 && ch >= h * 0.97) return toile;
+    var n = document.createElement('canvas'); n.width = cl; n.height = ch;
+    n.getContext('2d').drawImage(toile, x0, y0, cl, ch, 0, 0, cl, ch);
+    return n;
+  }
+
+  function dessinerPage(n) {
+    return doc.getPage(n).then(function (page) {
+      var largeur = document.documentElement.clientWidth || window.innerWidth;
+      var base = page.getViewport({ scale: 1 });
+      var vue = page.getViewport({ scale: (largeur / base.width) * Math.min(3, (window.devicePixelRatio || 1) * 1.5) });
+      var toile = document.createElement('canvas');
+      toile.width = vue.width; toile.height = vue.height;
+      return page.render({ canvasContext: toile.getContext('2d'), viewport: vue }).promise.then(function () { return toile; });
+    });
+  }
+
+  // Une seule page, en entier (carrousel) ; l'appli appelle afficher(n) pour changer de page
+  window.afficher = function (n) {
+    if (!doc) return;
+    n = Math.max(1, Math.min(doc.numPages, n)); numero = n;
+    dessinerPage(n).then(function (toile) {
+      if (numero !== n) return;
+      if (mode === 'apercu') toile = rogner(toile);
+      zone.innerHTML = ''; zone.appendChild(toile);
+      requestAnimationFrame(function () { envoyer({ type: 'taille', hauteur: zone.getBoundingClientRect().height, pages: doc.numPages, page: n }); });
+    });
+  };
+
+  function toutAfficher() {
+    var n = 1;
+    (function suivante() {
+      if (n > doc.numPages) return;
+      dessinerPage(n).then(function (toile) { zone.appendChild(toile); n++; suivante(); });
+    })();
+    envoyer({ type: 'taille', hauteur: 0, pages: doc.numPages, page: 1 });
+  }
+
+  pdfjsLib.getDocument(params.get('u')).promise.then(function (d) {
+    doc = d;
+    if (mode === 'tout') toutAfficher(); else window.afficher(Number(params.get('p')) || 1);
+  }).catch(function () {
+    zone.innerHTML = '<div id="msg">Le document n’a pas pu être affiché.</div>';
+    envoyer({ type: 'erreur' });
+  });
+
+  document.addEventListener('click', function () { if (mode !== 'tout') envoyer({ type: 'toucher' }); });
+</script>
+</body>
+</html>
